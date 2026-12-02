@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any, Optional, Tuple, Union
 
@@ -1097,6 +1098,10 @@ class LTX2Attention(nn.Module):
         raise ValueError(f"Unexpected RoPE tensor rank: {cos.ndim}. Expected 3 or 4.")
 
 
+# SOMA: tokens per FFN chunk; 0 / unset keeps the upstream single pass.
+_SOMA_FFN_CHUNK = int(os.environ.get("SOMA_FFN_CHUNK") or 0)
+
+
 class LTX2FeedForward(nn.Module):
     def __init__(
         self,
@@ -1131,7 +1136,7 @@ class LTX2FeedForward(nn.Module):
         )
         FUSED_LINEAR_GELU.mark(self, "proj_in")
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def _forward_dense(self, x: torch.Tensor) -> torch.Tensor:
         if FUSED_LINEAR_GELU.is_enabled(self) and can_use_linear_gelu(self.proj_in, x):
             x = fused_linear_gelu_tanh(x, self.proj_in.weight, self.proj_in.bias)
         else:
@@ -1139,6 +1144,17 @@ class LTX2FeedForward(nn.Module):
             x = self.act(x)
         x, _ = self.proj_out(x)
         return x
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # SOMA: the FFN is pointwise over tokens, so running it per chunk of the
+        # sequence axis is numerically neutral and bounds the `seq * inner_dim`
+        # activation peak (the denoising VRAM floor on a 16 GB card).
+        if _SOMA_FFN_CHUNK <= 0 or x.shape[-2] <= _SOMA_FFN_CHUNK:
+            return self._forward_dense(x)
+        return torch.cat(
+            [self._forward_dense(seg) for seg in x.split(_SOMA_FFN_CHUNK, dim=-2)],
+            dim=-2,
+        )
 
 
 class LTX2TransformerBlock(nn.Module):
