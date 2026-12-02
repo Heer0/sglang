@@ -1,0 +1,17 @@
+# Image Soma — fork SGLang Diffusion (branche soma/comfy-w4a8-v2) pour héberger
+# LTX-2.5 comfy-W4A8 sur RTX 4080 16 Go, en rôles désagrégés (docker/README.md).
+#
+#   - base = lmsysorg/sglang:latest : fournit les kernels compilés. Elle doit être
+#     aussi récente que le fork : le package python copié ci-dessous remplace
+#     celui de l'image mais réutilise ses extensions compilées (.so).
+#   - comfy-kitchen : dépendance runtime des checkpoints Comfy W4A8 / INT8.
+#
+#   docker build -f docker/Dockerfile.soma -t sglang-fork:spike .
+
+FROM lmsysorg/sglang:latest
+
+RUN pip install --break-system-packages --no-cache-dir comfy-kitchen==0.2.31
+
+COPY python/sglang /sgl-workspace/sglang/python/sglang
+
+ENV HF_HUB_OFFLINE=1
