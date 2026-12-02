@@ -13,6 +13,7 @@ import dataclasses
 import inspect
 import json
 import logging
+import os
 import pickle
 import queue
 import threading
@@ -430,6 +431,11 @@ class SchedulerDisaggMixin:
         self._rdma_push_zmq = None
         self._compute_ready_queue = None
         self._recv_prefetch_thread = None
+        # SOMA file mode: this role runs standalone and one-shot, handing its
+        # transfer fields to the next role through a file (see soma_payload_io).
+        self._disagg_file_mode = self._disagg_role != RoleType.MONOLITHIC and bool(
+            os.environ.get("SOMA_DUMP_PAYLOAD") or os.environ.get("SOMA_LOAD_PAYLOAD")
+        )
 
         if self._disagg_role != RoleType.MONOLITHIC:
             from sglang.multimodal_gen.runtime.entrypoints.openai.utils import (
@@ -438,6 +444,13 @@ class SchedulerDisaggMixin:
 
             self._disagg_sampling_params_cls = resolve_sampling_params_cls(server_args)
             self._disagg_metrics = DisaggMetrics(role=self._disagg_role.value)
+            if self._disagg_file_mode:
+                logger.info(
+                    "Disagg %s: SOMA file mode, one-shot role without sockets "
+                    "or transfer manager",
+                    self._disagg_role.value,
+                )
+                return
             device = torch.device(f"{current_platform.device_type}:{local_rank}")
             self._transfer_stream = torch.get_device_module().Stream(device=device)
             self._init_disagg_sockets()

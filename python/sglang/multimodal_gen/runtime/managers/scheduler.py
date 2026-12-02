@@ -465,6 +465,13 @@ class Scheduler(
                     self._iter_grouped_outputs_sequentially(reqs)
                 )
 
+            if self._disagg_file_mode:
+                from sglang.multimodal_gen.runtime.disaggregation import (
+                    soma_payload_io,
+                )
+
+                return soma_payload_io.execute_role(self, reqs)
+
             if len(reqs) == 1 or not allow_dynamic_batching:
                 if self._async_output_save and len(reqs) == 1:
                     return self._execute_forward_with_deferred_save(reqs)
@@ -1584,7 +1591,7 @@ class Scheduler(
             return run_stage_worker(self)
 
         # Pool mode: all roles use the pool event loop
-        if self._disagg_role != RoleType.MONOLITHIC:
+        if self._disagg_role != RoleType.MONOLITHIC and not self._disagg_file_mode:
             self._disagg_event_loop()
             return
 
