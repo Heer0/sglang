@@ -21,6 +21,7 @@ from diffusers.models.modeling_outputs import AutoencoderKLOutput
 from sglang.multimodal_gen.configs.pipeline_configs.base import TextConditioningOutput
 from sglang.multimodal_gen.configs.sample.sampling_params import quality_allows
 from sglang.multimodal_gen.runtime.cache.conditioning import use_gpu_conditioning_hash
+from sglang.multimodal_gen.runtime.disaggregation.roles import RoleType
 from sglang.multimodal_gen.runtime.distributed import get_local_torch_device
 from sglang.multimodal_gen.runtime.managers.forward_context import set_forward_context
 from sglang.multimodal_gen.runtime.managers.memory_managers.component_manager import (
@@ -484,6 +485,13 @@ class LTX2ImageEncodingStage(PipelineStage):
         "image_latent",
         "ltx2_num_image_tokens",
     )
+
+    # SOMA: in a disaggregated run only the DENOISER role loads the VAE for ti2v
+    # (`_get_extra_allowed_modules_for_role`), so the conditioning encode must
+    # run there; under the default ENCODER affinity it runs without a VAE.
+    @property
+    def role_affinity(self) -> RoleType:
+        return RoleType.DENOISER
 
     def __init__(self, vae=None, **kwargs) -> None:
         super().__init__()
